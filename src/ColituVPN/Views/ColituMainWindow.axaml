@@ -1099,6 +1099,7 @@
                             <Border
                                 x:Name="NavThumb"
                                 Width="0"
+                                IsVisible="False"
                                 HorizontalAlignment="Left"
                                 Background="{StaticResource ActionBrush}"
                                 BoxShadow="0 8 24 0 #669F8CFF"

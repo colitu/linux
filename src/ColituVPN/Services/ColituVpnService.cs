@@ -5129,10 +5129,11 @@ public sealed partial class ColituVpnService
         // The probe goes through the local SOCKS port, not the adapter, so both run at once.
         var tunWatch = Stopwatch.StartNew();
         var tunReady = Task.FromResult(true);
+        using var tunWaitStop = CancellationTokenSource.CreateLinkedTokenSource(token);
         if (_config.TunModeItem.EnableTun)
         {
             LogConnection($"TUN mode enabled. autoRoute={_config.TunModeItem.AutoRoute}, strictRoute={_config.TunModeItem.StrictRoute}, stack={_config.TunModeItem.Stack}");
-            tunReady = WaitForTunInterfaceAsync();
+            tunReady = WaitForTunInterfaceAsync(TunWaitLimit(proxyVerified: true), tunWaitStop.Token);
         }
 
         var verify = primaryOnly ? _verifyInbound : null;
@@ -5144,8 +5145,15 @@ public sealed partial class ColituVpnService
         // The server refusing our credentials will not change in a second round.
         var probe = await ProbeThroughLocalProxyAsync(port, rounds, token,
             () => _lastCoreMessage?.Contains("authentication failed", StringComparison.OrdinalIgnoreCase) == true, roundTimeout, credentials);
-        if (!await tunReady)
+        // A core that carried the check through its SOCKS port works: on a slow PC (2-core
+        // Pentium, 2026-12-11 ticket 7824351c on Windows) the adapter needed up to 8 s and the protocol was
+        // dropped for it. Then the adapter gets longer; after a failed check the old limit stands.
+        var tunLimit = TunWaitLimit(probe.Success);
+        var tunUp = await WithinAsync(tunReady, tunLimit - tunWatch.Elapsed);
+        tunWaitStop.Cancel();
+        if (!tunUp)
         {
+            LogConnection($"TUN adapter not up within {tunLimit.TotalSeconds:0} s (check through the core: {probe.Success})");
             throw new InvalidOperationException("VPN tunnel adapter or route was not activated.");
         }
         if (_config.TunModeItem.EnableTun)
@@ -5302,15 +5310,49 @@ public sealed partial class ColituVpnService
         }
     }
 
-    private static async Task<bool> WaitForTunInterfaceAsync()
+    /// <summary>
+    /// How long the TUN adapter may take to come up: 8 s as before, 20 s when the core already
+    /// carried the traffic check through its local SOCKS port (only the adapter is slow then).
+    /// </summary>
+    internal static TimeSpan TunWaitLimit(bool proxyVerified) =>
+        TimeSpan.FromSeconds(proxyVerified ? 20 : 8);
+
+    /// <summary>The result of <paramref name="task"/> if it ends within <paramref name="left"/>, else false.</summary>
+    internal static async Task<bool> WithinAsync(Task<bool> task, TimeSpan left)
     {
-        for (var i = 0; i < 40; i++)
+        if (task.IsCompleted) return await task;
+        if (left <= TimeSpan.Zero) return false;
+        try
+        {
+            return await task.WaitAsync(left);
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> WaitForTunInterfaceAsync(TimeSpan limit, CancellationToken token)
+    {
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed < limit)
         {
             if (HasActiveTunInterface()) return true;
-            await Task.Delay(200);
+            try
+            {
+                await Task.Delay(200, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
         }
 
-        return false;
+        return HasActiveTunInterface();
     }
 
     private static async Task<bool> IsLocalPortOpenAsync(string host, int port)
