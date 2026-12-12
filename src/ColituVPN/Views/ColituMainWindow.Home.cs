@@ -486,6 +486,7 @@ public partial class ColituMainWindow
             SettingsDns.IsChecked = preferences.DnsLeakProtectionEnabled;
             SettingsAdBlock.IsChecked = preferences.AdBlockEnabled;
             SettingsAdBlockRow.IsVisible = ColituVpnService.AdBlockAvailable;
+            SettingsAdBlockPaused.IsVisible = ColituVpnService.AdBlockPaused(preferences);
             SettingsPrivacy.IsChecked = preferences.PrivacyModeEnabled;
             SettingsWarmSpare.IsChecked = preferences.WarmSpareEnabled;
             SettingsTray.IsChecked = preferences.CloseToTray;

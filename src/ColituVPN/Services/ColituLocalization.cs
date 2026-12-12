@@ -368,6 +368,7 @@ public sealed partial class Loc : INotifyPropertyChanged
         ["settings.autoConnectHint"] = ["Подключаться сразу после запуска приложения.", "Uygulama açılır açılmaz bağlan.", "Connect as soon as the app starts."],
         ["settings.adBlock"] = ["Блокировка рекламы", "Reklam engelleme", "Ad blocking"],
         ["settings.adBlockHint"] = ["Реклама и трекеры блокируются на DNS-серверах Colitu. Журнал запросов не ведётся. Если какой-то сайт сломается, выключите.", "Reklam ve izleyiciler Colitu DNS sunucularında engellenir. Sorgu kaydı tutulmaz. Bir site bozulursa kapatın.", "Ads and trackers are blocked on Colitu’s DNS servers. No query log is kept. If a site breaks, turn it off."],
+        ["settings.adBlockPaused"] = ["Временно выключена: серверы блокировки не отвечают, используется обычный DNS.", "Reklam engelleme geçici olarak devre dışı: sunucuları yanıt vermiyor, normal DNS kullanılıyor.", "Temporarily off: the ad-blocking servers are not answering, normal DNS is in use."],
         ["privacy.title"] = ["Режим приватности", "Gizlilik modu", "Privacy mode"],
         ["privacy.hint"] = ["Весь трафик, кроме российских сайтов, идёт через VPN. Российские сайты всегда открываются напрямую.", "Rus siteleri dışındaki tüm trafik VPN'den geçer. Rus siteleri her zaman doğrudan açılır.", "All traffic except Russian sites goes through the VPN. Russian sites always open directly."],
         ["settings.app"] = ["Приложение", "Uygulama", "App"],
@@ -606,6 +607,8 @@ public sealed partial class Loc : INotifyPropertyChanged
         ["info.reconnected"] = ["Соединение восстановлено", "Bağlantı yeniden kuruldu", "Connection restored"],
         ["info.disconnected"] = ["VPN отключён", "VPN bağlantısı kesildi", "VPN disconnected"],
         ["warn.otherVpn"] = ["Похоже, запущен другой VPN (например, Clash). Если соединение не работает, отключите его.", "Başka bir VPN uygulaması (ör. Clash) açık görünüyor. Bağlantı çalışmazsa onu kapatın.", "Another VPN app (for example Clash) seems to be running. If the connection doesn’t work, turn it off."],
+        ["warn.adBlockPaused"] = ["Серверы блокировки рекламы не отвечают. Блокировка рекламы временно выключена, интернет работает через обычный DNS. Как только серверы ответят, она включится сама.", "Reklam engelleme sunucuları yanıt vermiyor. Reklam engelleme geçici olarak devre dışı, internet normal DNS ile çalışıyor. Sunucular yanıt verince kendiliğinden açılacak.", "The ad-blocking servers are not answering. Ad blocking is temporarily off and the internet works with normal DNS. It turns back on by itself once they answer."],
+        ["info.adBlockBack"] = ["Блокировка рекламы снова работает", "Reklam engelleme yeniden çalışıyor", "Ad blocking is working again"],
         ["info.killSwitch"] = ["Соединение прервалось. Kill switch заблокировал интернет, переподключаемся…", "Bağlantı koptu. Kill switch interneti engelledi, yeniden bağlanılıyor…", "Connection lost. The kill switch blocked the internet while we reconnect…"],
         ["err.killSwitch"] = ["Не удалось включить kill switch. Он работает в режиме TUN с паролем администратора.", "Kill switch açılamadı. TUN modunda, yönetici parolasıyla çalışır.", "The kill switch couldn’t be turned on. It works in TUN mode with the administrator password."],
 

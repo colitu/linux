@@ -2628,6 +2628,11 @@ public sealed partial class ColituVpnService
 
     public async Task UpdatePreferencesAsync(ColituVpnPreferences preferences)
     {
+        if (preferences.AdBlockEnabled != _session.Preferences.AdBlockEnabled)
+        {
+            // The user's switch: a pause from dead servers starts over.
+            ColituAdBlock.Health.Reset();
+        }
         _session = _session with { Preferences = preferences.Normalize() };
         SaveState();
 
@@ -2941,11 +2946,49 @@ public sealed partial class ColituVpnService
 
     private bool CanWatch() => Status == ColituVpnStatus.Connected && _connectionLock.CurrentCount > 0 && !_autoReconnecting && !_userDisconnected;
 
-    private Task OnWatchHealthyAsync(long now)
+    private async Task OnWatchHealthyAsync(long now)
     {
         _probeFailures = 0;
         _offlineLogged = false;
-        return Task.CompletedTask;
+        await CheckAdBlockDnsAsync(now);
+    }
+
+    /// <summary>
+    /// Ad blocking on: are its DoH servers still answering through the tunnel? Three silent checks
+    /// pause it and the tunnel is rebuilt with normal DNS, so a dead resolver no longer takes every
+    /// name lookup (and so the whole internet) down; a recheck every 10 minutes brings it back
+    /// (Y20, same as Windows). Runs only after a healthy tunnel check, so a dead tunnel never counts.
+    /// </summary>
+    private async Task CheckAdBlockDnsAsync(long now)
+    {
+        var preferences = Preferences;
+        var health = ColituAdBlock.Health;
+        if (!preferences.AdBlockEnabled || !AdBlockAvailable || !health.Due(now))
+        {
+            return;
+        }
+        var (port, credentials) = TunnelCheckTarget();
+        var answered = await ColituAdBlock.AnyServerAnswersAsync(ColituAdBlockDohServers, port, credentials, TimeSpan.FromSeconds(6));
+        if (!CanWatch())
+        {
+            return;
+        }
+        var change = health.Record(answered, Environment.TickCount64);
+        if (change == ColituAdBlockChange.None)
+        {
+            if (!answered && !health.Paused)
+            {
+                LogConnection($"Ad-blocking DNS did not answer ({health.Misses}/{ColituAdBlockHealth.MissesToPause})");
+            }
+            return;
+        }
+        var paused = change == ColituAdBlockChange.Paused;
+        LogConnection(paused
+            ? "Ad-blocking DNS servers do not answer; ad blocking paused, normal DNS until they are back"
+            : "Ad-blocking DNS servers answer again; ad blocking back on");
+        Notice?.Invoke(paused ? "warn.adBlockPaused" : "info.adBlockBack");
+        // The reconnect builds the config again: with ad blocking paused it gets normal DNS.
+        _ = ReconnectAsync();
     }
 
     private Task OnWatchOfflineAsync()
@@ -4719,7 +4762,7 @@ public sealed partial class ColituVpnService
         // IPIfNonMatch is also what sends a domain the Russian rules do not name out directly
         // when its address is in Russia (as on iOS and Android).
         _config.SimpleDNSItem ??= new SimpleDNSItem();
-        _config.SimpleDNSItem.RemoteDNS = (preferences.AdBlockEnabled && AdBlockAvailable)
+        _config.SimpleDNSItem.RemoteDNS = AdBlockActive(preferences)
             ? string.Join(",", ColituAdBlockDohServers)
             : Global.DomainRemoteDNSAddress.First();
         _config.RoutingBasicItem.DomainStrategy = Global.IPIfNonMatch;
@@ -4734,6 +4777,14 @@ public sealed partial class ColituVpnService
     internal static string[] ColituAdBlockDohServers => ColituAdBlock.Servers;
 
     internal static bool AdBlockAvailable => ColituAdBlock.Available;
+
+    /// <summary>The core resolves through the ad-blocking servers: switched on, a list, and not paused because they stopped answering.</summary>
+    internal static bool AdBlockActive(ColituVpnPreferences preferences) =>
+        preferences.AdBlockEnabled && AdBlockAvailable && !ColituAdBlock.Health.Paused;
+
+    /// <summary>Ad blocking is on but paused: its servers stopped answering and normal DNS is in use.</summary>
+    public static bool AdBlockPaused(ColituVpnPreferences preferences) =>
+        preferences.AdBlockEnabled && AdBlockAvailable && ColituAdBlock.Health.Paused;
 
     internal static string[] ParseAdBlockDohServers(string? value) => ColituAdBlock.Parse(value);
 
@@ -4822,7 +4873,7 @@ public sealed partial class ColituVpnService
             Remarks = "Ad blocking: domains Colitu DNS answers with 0.0.0.0",
             OutboundTag = Global.BlockTag,
             Ip = ["0.0.0.0/32", "::/128"],
-            Enabled = (preferences.AdBlockEnabled && AdBlockAvailable)
+            Enabled = AdBlockActive(preferences)
         });
 
         // The local network (printers, NAS, another PC, the router page) never goes to the server,

@@ -45,6 +45,11 @@ public partial class ColituMainWindow : Window
         {
             ShowToast(Loc.I[key], key.StartsWith("err", StringComparison.Ordinal));
             ApplyStatus();
+            if (key is "warn.adBlockPaused" or "info.adBlockBack")
+            {
+                // The settings line under the ad-blocking switch follows the pause.
+                ApplyPreferencesToUi();
+            }
         });
         _auth.SessionExpired += _ => Dispatcher.UIThread.Post(async () => await GuardAsync("SessionExpired", OnSessionExpiredAsync));
         _updater.UpdateAvailable += info => Dispatcher.UIThread.Post(() => ShowUpdate(info));

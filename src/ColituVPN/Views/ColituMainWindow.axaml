@@ -2650,7 +2650,8 @@
                                             <Grid
                                                 x:Name="SettingsAdBlockRow"
                                                 Margin="0,18,0,0"
-                                                ColumnDefinitions="*,Auto">
+                                                ColumnDefinitions="*,Auto"
+                                                RowDefinitions="Auto,Auto">
                                                 <StackPanel Margin="0,0,16,0">
                                                     <TextBlock
                                                         FontSize="14.5"
@@ -2665,6 +2666,15 @@
                                                     x:Name="SettingsAdBlock"
                                                     Grid.Column="1"
                                                     Theme="{StaticResource Switch}" />
+                                                <Border
+                                                    x:Name="SettingsAdBlockPaused"
+                                                    Grid.Row="1"
+                                                    Grid.ColumnSpan="2"
+                                                    Margin="0,10,0,0"
+                                                    Classes="warnBox"
+                                                    IsVisible="False">
+                                                    <TextBlock Classes="warnText" Text="{s:T settings.adBlockPaused}" />
+                                                </Border>
                                             </Grid>
                                             <Grid
                                                 x:Name="SettingsPrivacyRow"
