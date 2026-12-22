@@ -15,7 +15,7 @@ using ServiceLib.Services;
 
 namespace v2rayN.Desktop.Services;
 
-public sealed partial class ColituVpnService
+public partial class ColituVpnService
 {
     // ── Telemetry events (POST /client/ac-events): the counters and the events share these hooks ──
     /// <summary>The panel's node id of a server (lower-case UUID); null for a multihop route (its id is not a node).</summary>

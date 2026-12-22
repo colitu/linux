@@ -15,7 +15,7 @@ using ServiceLib.Services;
 
 namespace v2rayN.Desktop.Services;
 
-public sealed partial class ColituVpnService
+public partial class ColituVpnService
 {
     // ── Cached connection settings (encrypted: they carry credentials) ─────
     private void SaveCachedConfig(string key, ColituVpnConfigResponse config)

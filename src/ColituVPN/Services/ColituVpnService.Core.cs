@@ -15,7 +15,7 @@ using ServiceLib.Services;
 
 namespace v2rayN.Desktop.Services;
 
-public sealed partial class ColituVpnService
+public partial class ColituVpnService
 {
     /// <summary>
     /// <see cref="CoreConfigHandler.ClientConfigPostProcessor"/>: the warm spare, then the tunnel
@@ -102,7 +102,7 @@ public sealed partial class ColituVpnService
         }
     }
 
-    private async Task EnsureCoreReadyAsync()
+    private protected virtual async Task EnsureCoreReadyAsync()
     {
         if (_coreReady) return;
         await ConfigHandler.InitBuiltinDNS(_config);
@@ -142,7 +142,7 @@ public sealed partial class ColituVpnService
         _coreReady = true;
     }
 
-    private async Task ReloadCoreAsync(CancellationToken token = default)
+    private protected virtual async Task ReloadCoreAsync(CancellationToken token = default)
     {
         var profileItem = await ConfigHandler.GetDefaultServer(_config);
         if (profileItem == null)
@@ -229,12 +229,12 @@ public sealed partial class ColituVpnService
         {
             // TUN captures all traffic at the adapter level; the system proxy
             // must stay off or apps would double-route through the local proxy.
-            await SysProxyHandler.UpdateSysProxy(_config, true);
+            await SetSystemProxyAsync(true);
             LogConnection($"TUN mode active, system proxy disabled. socks={Global.Loopback}:{socksPort}");
             return;
         }
 
-        var proxyResult = await SysProxyHandler.UpdateSysProxy(_config, false);
+        var proxyResult = await SetSystemProxyAsync(false);
         LogConnection($"System proxy result={proxyResult}, mode={_config.SystemProxyItem.SysProxyType}, socks={Global.Loopback}:{socksPort}, tun={_config.TunModeItem.EnableTun}");
         if (!proxyResult)
         {

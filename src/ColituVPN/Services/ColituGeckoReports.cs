@@ -166,6 +166,16 @@ internal sealed class ColituGeckoReports
         return AddOk(entry, skin, rev, now, rtt, rate, life);
     }
 
+    /// <summary>Sign-out: what waits was seen by the account that is gone, and must not go out under the next one.</summary>
+    public void Clear()
+    {
+        lock (_gate)
+        {
+            _waiting.Clear();
+            _lastOk.Clear();
+        }
+    }
+
     /// <summary>Sending may resume: the panel offered Gecko again.</summary>
     public void Resume()
     {

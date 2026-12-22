@@ -15,7 +15,7 @@ using ServiceLib.Services;
 
 namespace v2rayN.Desktop.Services;
 
-public sealed partial class ColituVpnService
+public partial class ColituVpnService
 {
     /// <param name="keepPreference">
     /// An automatic transport switch to the node already in use: the device's preferred node on the
@@ -23,13 +23,29 @@ public sealed partial class ColituVpnService
     /// </param>
     private async Task ConnectCoreAsync(ColituVpnServer? server, bool keepPreference = false)
     {
-        if (server is { Available: false })
+        try
         {
-            throw new ColituConnectException(Loc.I["err.unreachable"]);
-        }
+            if (server is { Available: false })
+            {
+                throw new ColituConnectException(Loc.I["err.unreachable"]);
+            }
 
-        EnsureSudoForTun();
-        await EnsureCoreReadyAsync();
+            EnsureSudoForTun();
+            await EnsureCoreReadyAsync();
+        }
+        catch (Exception ex) when (Status == ColituVpnStatus.Reconnecting)
+        {
+            // A switch or reconnect has stopped the old tunnel already: an error the user sees, not "Reconnecting" for ever.
+            LastError = FriendlyConnectionError(ex);
+            LogConnection($"Connection not started: {ex.Message}");
+            await SetSystemProxyAsync(true);
+            await RestoreProxyPreferenceAsync();
+            ConnectedServer = null;
+            ConnectedAt = null;
+            _killSwitchHeldAfterFailure = _killSwitch.IsEngaged;
+            SetStatus(ColituVpnStatus.Error);
+            throw;
+        }
         _connectCts?.Cancel();
         var attempt = _connectCts = new CancellationTokenSource();
         var token = attempt.Token;
@@ -66,6 +82,12 @@ public sealed partial class ColituVpnService
 
         try
         {
+            if (_userDisconnected)
+            {
+                // Disconnect was pressed before this attempt could be cancelled (the old core was still stopping).
+                attempt.Cancel();
+            }
+            token.ThrowIfCancellationRequested();
             LogConnection($"Connecting to {(server == null ? "best server" : $"server id={server.Id}, name={server.Name}")}");
             _linkKind = null;
             _networkKey = CurrentNetworkKey();
@@ -404,7 +426,7 @@ public sealed partial class ColituVpnService
             LogConnection("Connection attempt cancelled");
             if (killSwitchEngagedHere) await ReleaseKillSwitchAsync("connection attempt cancelled");
             await StopCoreAsync();
-            await SysProxyHandler.UpdateSysProxy(_config, true);
+            await SetSystemProxyAsync(true);
             await RestoreProxyPreferenceAsync();
             await RestoreRoutingPreferenceAsync();
             ConnectedServer = null;
@@ -429,7 +451,7 @@ public sealed partial class ColituVpnService
                 EmitConnectEvent(false, connectWatch.ElapsedMilliseconds, automatic, server, ex);
             }
             await StopCoreAsync();
-            await SysProxyHandler.UpdateSysProxy(_config, true);
+            await SetSystemProxyAsync(true);
             await RestoreProxyPreferenceAsync();
             await RestoreRoutingPreferenceAsync();
             ConnectedServer = null;

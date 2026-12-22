@@ -37,6 +37,11 @@ public sealed class ColituKillSwitch
     internal static readonly string[] LocalNetworks6 = ["fe80::/10", "fc00::/7", "ff00::/8"];
     internal static readonly string[] TunInterfaces = ["xray_tun", "singbox_tun"];
 
+    private readonly Func<string, string, Task<(int ExitCode, string Error)>> _asRoot;
+
+    /// <param name="asRoot">Runs a script as root with the password; the simulation tests replace it.</param>
+    internal ColituKillSwitch(Func<string, string, Task<(int ExitCode, string Error)>>? asRoot = null) => _asRoot = asRoot ?? RunAsRootAsync;
+
     public bool IsEngaged { get; private set; }
 
     /// <summary>
@@ -59,7 +64,7 @@ public sealed class ColituKillSwitch
             throw new InvalidOperationException("The kill switch needs the administrator password (TUN mode).");
         }
         var script = BuildEngageScript(allowed, Environment.ProcessId, bypassNetworks, allowLan, ColituHardening.CurrentUid());
-        var (code, error) = await RunAsRootAsync(script, password);
+        var (code, error) = await _asRoot(script, password);
         if (code != 0)
         {
             throw new InvalidOperationException($"nft exited with {code}: {error.Trim()}");
@@ -85,7 +90,7 @@ public sealed class ColituKillSwitch
         }
         try
         {
-            var (code, error) = await RunAsRootAsync(ReleaseScript, password);
+            var (code, error) = await _asRoot(ReleaseScript, password);
             if (code != 0)
             {
                 Logging.SaveLog($"ColituKillSwitch.Release: exit {code}: {error.Trim()}");
@@ -347,7 +352,7 @@ public sealed class ColituKillSwitch
         }
         try
         {
-            var (code, error) = await RunAsRootAsync(script, password);
+            var (code, error) = await _asRoot(script, password);
             if (code != 0)
             {
                 Logging.SaveLog($"ColituKillSwitch.AllowWhitelistProbes: exit {code}: {error.Trim()}");
@@ -414,7 +419,7 @@ public sealed class ColituKillSwitch
         }
         try
         {
-            var (code, error) = await RunAsRootAsync(script, password);
+            var (code, error) = await _asRoot(script, password);
             if (code != 0)
             {
                 Logging.SaveLog($"ColituKillSwitch.AllowTlsProbes: exit {code}: {error.Trim()}");

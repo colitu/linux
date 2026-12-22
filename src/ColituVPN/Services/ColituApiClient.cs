@@ -182,22 +182,24 @@ public sealed class ColituApiClient
 
     internal const string GeckoConfigPath = "/gecko/config";
     internal const string GeckoSignatureHeader = "X-Gecko-Config-Signature";
+    internal const string GeckoDeviceKeyHeader = "X-Gecko-Device-Key";
 
     /// <summary>
     /// ColituGecko alpha settings (<c>GET /gecko/config</c>, same headers as <c>/config</c>): 200 the
     /// configuration object (a secret: kept as the raw JSON, in memory only, never logged), 404 not
     /// offered to this account, 503 offered but unavailable now. 401/403 and other failures throw as
-    /// for <c>/config</c>.
+    /// for <c>/config</c>. <paramref name="deviceKey"/> is this device's public key: the panel makes the
+    /// configuration for it, and the answer remembers it; null asks without one.
     /// </summary>
-    public async Task<ColituGeckoConfigResult> GetGeckoConfigAsync(CancellationToken token = default)
+    public async Task<ColituGeckoConfigResult> GetGeckoConfigAsync(string? deviceKey, CancellationToken token = default)
     {
         try
         {
             using var response = await ColituAuthService.Instance.SendAuthorizedRequestAsync(
-                () => new HttpRequestMessage(HttpMethod.Get, ColituAuthService.Instance.ApiUri(GeckoConfigPath)));
+                () => GeckoConfigRequest(ColituAuthService.Instance.ApiUri(GeckoConfigPath), deviceKey));
             // The exact bytes: the signature covers them, so nothing is decoded and encoded again.
             var signature = response.Headers.TryGetValues(GeckoSignatureHeader, out var values) ? values.FirstOrDefault() : null;
-            return GeckoResult(await response.Content.ReadAsByteArrayAsync(token), signature);
+            return GeckoResult(await response.Content.ReadAsByteArrayAsync(token), signature, deviceKey);
         }
         catch (ColituApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
@@ -207,6 +209,16 @@ public sealed class ColituApiClient
         {
             return ColituGeckoConfigResult.Unavailable;
         }
+    }
+
+    internal static HttpRequestMessage GeckoConfigRequest(Uri uri, string? deviceKey)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        if (deviceKey != null)
+        {
+            request.Headers.TryAddWithoutValidation(GeckoDeviceKeyHeader, deviceKey);
+        }
+        return request;
     }
 
     internal const string GeckoReportsPath = "/gecko/reports";
@@ -233,11 +245,11 @@ public sealed class ColituApiClient
     /// A 200 answer: offered with the bytes and signature as they came, or unavailable (with the reason)
     /// when the signature header is missing or malformed or the body is not a usable configuration.
     /// </summary>
-    internal static ColituGeckoConfigResult GeckoResult(byte[]? body, string? signature)
+    internal static ColituGeckoConfigResult GeckoResult(byte[]? body, string? signature, string? deviceKey = null)
     {
         if (ColituGeckoRules.Sign(body, signature) is { } signed)
         {
-            return new ColituGeckoConfigResult(ColituGeckoOffer.Offered, signed);
+            return new ColituGeckoConfigResult(ColituGeckoOffer.Offered, signed with { DeviceKey = deviceKey });
         }
         var reason = string.IsNullOrWhiteSpace(signature) ? "signature header missing"
             : !ColituGeckoRules.IsSignatureShape(signature.Trim()) ? "signature header malformed"

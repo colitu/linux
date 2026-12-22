@@ -15,7 +15,7 @@ using ServiceLib.Services;
 
 namespace v2rayN.Desktop.Services;
 
-public sealed partial class ColituVpnService
+public partial class ColituVpnService
 {
     private async Task PrepareConnectionModeAsync(string? serverCountry)
     {
@@ -37,7 +37,7 @@ public sealed partial class ColituVpnService
         }
     }
 
-    private async Task ApplyRuntimePreferencesAsync(ColituVpnPreferences preferences)
+    private protected virtual async Task ApplyRuntimePreferencesAsync(ColituVpnPreferences preferences)
     {
         preferences = preferences.Normalize();
         var tun = preferences.IsTunMode;
@@ -125,7 +125,10 @@ public sealed partial class ColituVpnService
             && activeRouting.Id != routing.Id
             && _session.Preferences.PreviousRoutingId.IsNullOrEmpty())
         {
-            _session = _session with { Preferences = _session.Preferences with { PreviousRoutingId = activeRouting.Id } };
+            lock (_sessionGate)
+            {
+                _session = _session with { Preferences = _session.Preferences with { PreviousRoutingId = activeRouting.Id } };
+            }
             SaveState();
         }
 
@@ -230,7 +233,7 @@ public sealed partial class ColituVpnService
     /// TUN mode runs the core as root through sudo: the cores must come from a root-owned install
     /// folder (a portable copy or the user's data folder is refused), and the password must be known.
     /// </summary>
-    private void EnsureSudoForTun()
+    private protected virtual void EnsureSudoForTun()
     {
         if (!Preferences.IsTunMode)
         {
@@ -295,7 +298,10 @@ public sealed partial class ColituVpnService
             await ConfigHandler.SetDefaultRouting(_config, previous);
         }
 
-        _session = _session with { Preferences = _session.Preferences with { PreviousRoutingId = null } };
+        lock (_sessionGate)
+        {
+            _session = _session with { Preferences = _session.Preferences with { PreviousRoutingId = null } };
+        }
         SaveState();
     }
 }

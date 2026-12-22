@@ -15,14 +15,14 @@ using ServiceLib.Services;
 
 namespace v2rayN.Desktop.Services;
 
-public sealed partial class ColituVpnService
+public partial class ColituVpnService
 {
     /// <param name="primaryOnly">
     /// The connect check: with a warm spare in the config, probe through the <c>colitu-verify</c>
     /// inbound, which reaches the primary outbound only. Otherwise (and for recovery checks) the
     /// <c>colitu-check</c> inbound, the tunnel as a whole; never the routing rules.
     /// </param>
-    private async Task<ColituTrafficProbeResult> VerifyConnectionActiveAsync(ColituVpnServer? server, int rounds = 2, CancellationToken token = default, TimeSpan? roundTimeout = null, bool primaryOnly = false)
+    private protected virtual async Task<ColituTrafficProbeResult> VerifyConnectionActiveAsync(ColituVpnServer? server, int rounds = 2, CancellationToken token = default, TimeSpan? roundTimeout = null, bool primaryOnly = false)
     {
         if (!CoreManager.Instance.IsCoreRunning)
         {

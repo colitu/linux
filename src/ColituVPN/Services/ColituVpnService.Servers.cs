@@ -15,7 +15,7 @@ using ServiceLib.Services;
 
 namespace v2rayN.Desktop.Services;
 
-public sealed partial class ColituVpnService
+public partial class ColituVpnService
 {
     /// <summary>
     /// Pings every location with a probe address (see <see cref="ColituLatency"/>) and keeps the
@@ -128,7 +128,10 @@ public sealed partial class ColituVpnService
                     .OrderByDescending(item => item.Value).Take(31)
                     .ToDictionary(item => item.Key, item => item.Value);
                 remembered[network] = now;
-                _session = _session with { MeasureRuns = remembered };
+                lock (_sessionGate)
+                {
+                    _session = _session with { MeasureRuns = remembered };
+                }
                 SaveState();
                 using var budget = new CancellationTokenSource(ColituIpBlock.MeasureRunMs);
                 var results = await ColituTlsProbe.ProbeManyAsync(targets.Targets, target => target.Host, target => target.Port, target => target.Sni,
@@ -298,68 +301,71 @@ public sealed partial class ColituVpnService
     private void RememberClientNetwork(ColituServersResponse servers)
     {
         var place = ColituAdaptiveConnect.ListPlace(TunnelOff, servers.ClientCountry, servers.ClientNetwork);
-        var country = place.Country.NullIfEmpty() ?? _session.ClientCountry;
-        var network = ColituAdaptiveConnect.ResolveClientNetwork(place.Network, _session.ClientNetwork);
-        var session = _session with { ClientCountry = country, ClientNetwork = network };
-        if (servers.AdaptiveConnect3 is { } ac3)
+        lock (_sessionGate)
         {
-            // Through the VPN too: the switch belongs to the device, not to the network.
-            session = session with { AdaptiveConnect3Remote = ac3 };
-            ColituAdaptiveConnect3.SetRemote(ac3);
-        }
-        if (servers.AcEngine4 is { } ac4)
-        {
-            session = session with { AcEngine4Remote = ac4 };
-        }
-        if (servers.WhitelistProbe.Count > 0)
-        {
-            session = session with { WhitelistProbe = servers.WhitelistProbe };
-        }
-        // TLS probe events only while the last list said the panel takes their fields (an older panel refuses the whole report).
-        ColituInsights.Instance.TlsProbeEvents = servers.TlsProbeEvents;
-        ColituInsights.Instance.FingerprintEvents = servers.FingerprintEvents;
-        if (servers.FingerprintPolicy == null)
-        {
-            // An old panel: the endpoint's own fingerprint, as before.
-            session = session with { FingerprintPolicy = null };
-        }
-        else if (place.Network.IsNotEmpty() || _session.FingerprintPolicy == null)
-        {
-            // Through the tunnel the panel sees a foreign network: the policy of this network stays.
-            session = session with { FingerprintPolicy = servers.FingerprintPolicy };
-        }
-        if (place.Network.IsNotEmpty() || servers.MeasureTargets != null)
-        {
-            // Fetched with the VPN off the list is the truth (absent = nothing to measure); through the tunnel the
-            // panel sees a foreign address and sends none, so the last list stays.
-            session = session with { MeasureTargets = servers.MeasureTargets };
-        }
-        if (place.Network.IsNotEmpty())
-        {
-            // Fetched with the VPN off: the token and the hints belong to this network (no hints = none blocked).
-            session = session with
+            var country = place.Country.NullIfEmpty() ?? _session.ClientCountry;
+            var network = ColituAdaptiveConnect.ResolveClientNetwork(place.Network, _session.ClientNetwork);
+            var session = _session with { ClientCountry = country, ClientNetwork = network };
+            if (servers.AdaptiveConnect3 is { } ac3)
             {
-                NetworkHintsBlocked = servers.NetworkHintsBlocked,
-                NetworkHintsPreferred = servers.NetworkHintsPreferred,
-                NetworkHintsServers = servers.NetworkHintsServers,
-                NetworkHintsNetwork = place.Network
-            };
-            if (servers.NetworkToken.IsNotEmpty())
+                // Through the VPN too: the switch belongs to the device, not to the network.
+                session = session with { AdaptiveConnect3Remote = ac3 };
+                ColituAdaptiveConnect3.SetRemote(ac3);
+            }
+            if (servers.AcEngine4 is { } ac4)
             {
+                session = session with { AcEngine4Remote = ac4 };
+            }
+            if (servers.WhitelistProbe.Count > 0)
+            {
+                session = session with { WhitelistProbe = servers.WhitelistProbe };
+            }
+            // TLS probe events only while the last list said the panel takes their fields (an older panel refuses the whole report).
+            ColituInsights.Instance.TlsProbeEvents = servers.TlsProbeEvents;
+            ColituInsights.Instance.FingerprintEvents = servers.FingerprintEvents;
+            if (servers.FingerprintPolicy == null)
+            {
+                // An old panel: the endpoint's own fingerprint, as before.
+                session = session with { FingerprintPolicy = null };
+            }
+            else if (place.Network.IsNotEmpty() || _session.FingerprintPolicy == null)
+            {
+                // Through the tunnel the panel sees a foreign network: the policy of this network stays.
+                session = session with { FingerprintPolicy = servers.FingerprintPolicy };
+            }
+            if (place.Network.IsNotEmpty() || servers.MeasureTargets != null)
+            {
+                // Fetched with the VPN off the list is the truth (absent = nothing to measure); through the tunnel the
+                // panel sees a foreign address and sends none, so the last list stays.
+                session = session with { MeasureTargets = servers.MeasureTargets };
+            }
+            if (place.Network.IsNotEmpty())
+            {
+                // Fetched with the VPN off: the token and the hints belong to this network (no hints = none blocked).
                 session = session with
                 {
-                    NetworkToken = servers.NetworkToken,
-                    NetworkTokenNetwork = place.Network,
-                    NetworkTokenAt = DateTimeOffset.UtcNow,
-                    NetworkTokenPlace = ColituNetwork.PhysicalNetworkFingerprint()
+                    NetworkHintsBlocked = servers.NetworkHintsBlocked,
+                    NetworkHintsPreferred = servers.NetworkHintsPreferred,
+                    NetworkHintsServers = servers.NetworkHintsServers,
+                    NetworkHintsNetwork = place.Network
                 };
+                if (servers.NetworkToken.IsNotEmpty())
+                {
+                    session = session with
+                    {
+                        NetworkToken = servers.NetworkToken,
+                        NetworkTokenNetwork = place.Network,
+                        NetworkTokenAt = DateTimeOffset.UtcNow,
+                        NetworkTokenPlace = ColituNetwork.PhysicalNetworkFingerprint()
+                    };
+                }
             }
+            if (session == _session)
+            {
+                return;
+            }
+            _session = session;
         }
-        if (session == _session)
-        {
-            return;
-        }
-        _session = session;
         SaveState();
     }
 

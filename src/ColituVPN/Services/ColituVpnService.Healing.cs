@@ -15,7 +15,7 @@ using ServiceLib.Services;
 
 namespace v2rayN.Desktop.Services;
 
-public sealed partial class ColituVpnService
+public partial class ColituVpnService
 {
     /// <summary>At most one automatic transport switch per <see cref="TransportSwitchMinInterval"/>.</summary>
     internal static bool ShouldSwitchTransport(DateTimeOffset? lastSwitch, DateTimeOffset now) =>
@@ -32,7 +32,7 @@ public sealed partial class ColituVpnService
     /// Whether the internet answers outside the tunnel (TCP 443, bound to the physical interface).
     /// True when that can't be checked (no physical interface found).
     /// </summary>
-    private static async Task<bool> InternetReachableDirectAsync()
+    private protected virtual async Task<bool> InternetReachableDirectAsync()
     {
         if (!ColituNetwork.HasDefaultRoute())
         {
@@ -120,18 +120,31 @@ public sealed partial class ColituVpnService
         }
     }
 
+    /// <summary>The recovery at work until it connected or gave up (null: none).</summary>
+    private object? _recovering;
+
     /// <param name="dropReason">Why the tunnel was lost (a <see cref="ColituAcSpec.Reasons"/> name), for the drop event.</param>
-    private async Task OnTunnelLostAsync(string dropReason = "other")
+    private protected async Task OnTunnelLostAsync(string dropReason = "other")
     {
-        if (!_userDisconnected)
+        // One lost tunnel has several witnesses (watchdog, address events, gecko-client): one recovery.
+        var recovery = new object();
+        if (_userDisconnected || Interlocked.CompareExchange(ref _recovering, recovery, null) != null)
+        {
+            return;
+        }
+        try
         {
             NoteDrop(dropReason);
+            if (KillSwitchApplies && await EngageKillSwitchAsync("tunnel lost"))
+            {
+                Notice?.Invoke("info.killSwitch");
+            }
+            await AutoReconnectAsync(recovery);
         }
-        if (KillSwitchApplies && await EngageKillSwitchAsync("tunnel lost"))
+        finally
         {
-            Notice?.Invoke("info.killSwitch");
+            Interlocked.CompareExchange(ref _recovering, null, recovery);
         }
-        await AutoReconnectAsync();
     }
 
     private async Task VerifyAfterResumeAsync()
@@ -153,20 +166,32 @@ public sealed partial class ColituVpnService
             }
             await Task.Delay(ColituResumeWait.PollInterval);
         }
+        await CheckAfterResumeAsync();
+    }
+
+    private protected async Task CheckAfterResumeAsync()
+    {
         if (Status != ColituVpnStatus.Connected || _autoReconnecting)
         {
             return;
         }
-        var (checkPort, checkCredentials) = TunnelCheckTarget();
-        var probe = await ProbeThroughLocalProxyAsync(checkPort, credentials: checkCredentials);
-        if (!probe.Success)
+        var tunnel = ConnectedAt;
+        var probe = await ProbeAfterResumeAsync();
+        // The answer is about the tunnel that was checked, not about one the user got meanwhile.
+        if (!probe.Success && CanWatch() && ConnectedAt == tunnel)
         {
             LogConnection($"Tunnel check after resume failed: {probe.Detail}");
             await OnTunnelLostAsync(ColituAcSpec.ResumeReason);
         }
     }
 
-    private async Task AutoReconnectAsync()
+    private protected virtual Task<ColituTrafficProbeResult> ProbeAfterResumeAsync()
+    {
+        var (port, credentials) = TunnelCheckTarget();
+        return ProbeThroughLocalProxyAsync(port, credentials: credentials);
+    }
+
+    private async Task AutoReconnectAsync(object recovery)
     {
         _autoReconnecting = true;
         var transportBefore = _activeTransport;
@@ -179,9 +204,10 @@ public sealed partial class ColituVpnService
                 try
                 {
                     await ReconnectAsync();
-                    Notice?.Invoke("info.reconnected");
+                    // Not when another connect or Disconnect took this one's place.
                     if (Status == ColituVpnStatus.Connected)
                     {
+                        Notice?.Invoke("info.reconnected");
                         FinishRecovery(transportBefore);
                     }
                     return;
@@ -199,7 +225,7 @@ public sealed partial class ColituVpnService
                 catch (Exception ex)
                 {
                     LogConnection($"Automatic reconnect attempt {attempt} failed: {ex.Message}");
-                    await Task.Delay(TimeSpan.FromSeconds(attempt * 3));
+                    await PauseAsync(TimeSpan.FromSeconds(attempt * 3));
                     if (Status is ColituVpnStatus.Connected or ColituVpnStatus.Connecting || _connectionLock.CurrentCount == 0)
                     {
                         // The user connected (or is connecting) meanwhile: the next attempt would cancel
@@ -219,6 +245,8 @@ public sealed partial class ColituVpnService
             LastError = Loc.I["err.reconnectFailed"];
             SetStatus(ColituVpnStatus.Error);
             Notice?.Invoke("err.reconnectFailed");
+            // From here on the user may connect; a loss of that tunnel is a new one.
+            Interlocked.CompareExchange(ref _recovering, null, recovery);
 
             // With the kill switch holding the connection closed, keep retrying in
             // the background so the internet returns as soon as the VPN can. "Best server" moves
@@ -227,7 +255,7 @@ public sealed partial class ColituVpnService
             // the same node every 20 s. A server the user picked stays the target.
             while (!_userDisconnected && _killSwitch.IsEngaged && Status == ColituVpnStatus.Error && ColituAuthService.Instance.DevicePause == null)
             {
-                await Task.Delay(TimeSpan.FromSeconds(20));
+                await PauseAsync(TimeSpan.FromSeconds(20));
                 if (_userDisconnected || !_killSwitch.IsEngaged || Status != ColituVpnStatus.Error || _connectionLock.CurrentCount == 0)
                 {
                     continue;
@@ -235,7 +263,10 @@ public sealed partial class ColituVpnService
                 try
                 {
                     await ReconnectAsync();
-                    Notice?.Invoke("info.reconnected");
+                    if (Status == ColituVpnStatus.Connected)
+                    {
+                        Notice?.Invoke("info.reconnected");
+                    }
                     return;
                 }
                 catch (ColituDevicePausedException)

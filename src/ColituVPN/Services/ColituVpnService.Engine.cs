@@ -15,7 +15,7 @@ using ServiceLib.Services;
 
 namespace v2rayN.Desktop.Services;
 
-public sealed partial class ColituVpnService
+public partial class ColituVpnService
 {
     /// <summary>The AC4 order, or null when the AC 3 rules apply (no model yet, unknown version).</summary>
     private List<ColituVpnServer>? DecideAc4(string network, DateTimeOffset now, bool forConnect)

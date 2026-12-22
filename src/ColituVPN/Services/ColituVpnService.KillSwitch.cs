@@ -15,7 +15,7 @@ using ServiceLib.Services;
 
 namespace v2rayN.Desktop.Services;
 
-public sealed partial class ColituVpnService
+public partial class ColituVpnService
 {
     // ── Kill switch ────────────────────────────────────────────────────────
     /// <summary>True while the kill switch is blocking traffic outside the VPN.</summary>
@@ -42,6 +42,9 @@ public sealed partial class ColituVpnService
     internal static bool ReleaseKillSwitchAfterFailure(bool killSwitchApplies, bool devicePaused, bool planError)
         => !killSwitchApplies || devicePaused || planError;
 
+    /// <summary>Engage and release, one at a time: the last wish wins, not the slower command.</summary>
+    private readonly SemaphoreSlim _killSwitchLock = new(1, 1);
+
     private async Task ApplyKillSwitchForConnectedTunnelAsync()
     {
         if (KillSwitchApplies)
@@ -54,40 +57,28 @@ public sealed partial class ColituVpnService
         }
     }
 
-    private async Task<bool> EngageKillSwitchAsync(string reason)
+    private protected async Task<bool> EngageKillSwitchAsync(string reason)
     {
         try
         {
             // Re-applied on every engage so a new server or a moved panel address is let through.
-            // The panel is dialled by its pinned addresses (the rules drop DNS to public upstream
-            // resolvers); refreshed here, the last good ones stay when the lookup fails.
-            // Every API base and list URL of the signed endpoint list: failover must never hit the kill switch.
-            var apiUris = ColituAuthService.Instance.PinnedUrls()
-                .Select(url => Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri : null)
-                .OfType<Uri>().ToList();
-            var apiHosts = apiUris.Select(uri => uri.Host).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            await ColituPinnedHosts.RefreshAsync(apiHosts);
-            var api = await PinnedAndResolvedAsync(apiHosts);
-            // The app's DoH resolvers (ColituNetwork, pinned) and the cores' direct/bootstrap DNS
-            // (EnsureCoreReadyAsync). 8.8.8.8 also serves as the foreign reference of the offline
-            // check (DirectReferences), which needs TCP 443 only.
-            var dohHosts = ColituNetwork.DohEndpoints.Select(url => new Uri(url).Host).ToList();
-            var resolvers = await PinnedAndResolvedAsync(dohHosts);
-            resolvers.AddRange(new[] { "1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4" }.Select(IPAddress.Parse));
-            var allowed = new ColituKillSwitch.Allowance
+            var allowed = await AllowedOutsideAsync();
+            await _killSwitchLock.WaitAsync();
+            try
             {
-                // Everything else resolved so far: the VPN servers and their latency probe hosts.
-                Servers = ColituNetwork.KnownAddresses(apiHosts.Concat(dohHosts)),
-                Api = api,
-                ApiPorts = apiUris.Select(uri => uri.Port).Distinct().ToList(),
-                Resolvers = resolvers,
-                // Plain DNS of the physical interface, app only: server names when DoH is blocked (China).
-                AdapterResolvers = ColituNetwork.AdapterDnsServers(),
-                // ColituGecko: the entries gecko-client dials (its process is the app's uid), only for a Gecko-only connection.
-                Gecko = await GeckoKillSwitchEntriesAsync()
-            };
-            await _killSwitch.EngageAsync(allowed, ColituSplitTunnel.KillSwitchBypassNetworks(Preferences), Preferences.KillSwitchAllowLan);
-            LogConnection($"Kill switch engaged ({reason}), {allowed.Servers.Count} server, {api.Distinct().Count()} API and {resolvers.Distinct().Count()} resolver and {allowed.AdapterResolvers.Count} adapter DNS addresses allowed");
+                if (_userDisconnected || !KillSwitchApplies)
+                {
+                    // The user disconnected or turned it off during the lookups: engaging now would leave the internet closed.
+                    LogConnection($"Kill switch not engaged ({reason}): no longer wanted");
+                    return false;
+                }
+                await _killSwitch.EngageAsync(allowed, ColituSplitTunnel.KillSwitchBypassNetworks(Preferences), Preferences.KillSwitchAllowLan);
+            }
+            finally
+            {
+                _killSwitchLock.Release();
+            }
+            LogConnection($"Kill switch engaged ({reason}), {allowed.Servers.Count} server, {allowed.Api.Distinct().Count()} API and {allowed.Resolvers.Distinct().Count()} resolver and {allowed.AdapterResolvers.Count} adapter DNS addresses allowed");
             return true;
         }
         catch (Exception ex)
@@ -96,6 +87,38 @@ public sealed partial class ColituVpnService
             Notice?.Invoke("err.killSwitch");
             return false;
         }
+    }
+
+    /// <summary>What the rules let through outside the tunnel, looked up now.</summary>
+    private protected virtual async Task<ColituKillSwitch.Allowance> AllowedOutsideAsync()
+    {
+        // The panel is dialled by its pinned addresses (the rules drop DNS to public upstream
+        // resolvers); refreshed here, the last good ones stay when the lookup fails.
+        // Every API base and list URL of the signed endpoint list: failover must never hit the kill switch.
+        var apiUris = ColituAuthService.Instance.PinnedUrls()
+            .Select(url => Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri : null)
+            .OfType<Uri>().ToList();
+        var apiHosts = apiUris.Select(uri => uri.Host).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        await ColituPinnedHosts.RefreshAsync(apiHosts);
+        var api = await PinnedAndResolvedAsync(apiHosts);
+        // The app's DoH resolvers (ColituNetwork, pinned) and the cores' direct/bootstrap DNS
+        // (EnsureCoreReadyAsync). 8.8.8.8 also serves as the foreign reference of the offline
+        // check (DirectReferences), which needs TCP 443 only.
+        var dohHosts = ColituNetwork.DohEndpoints.Select(url => new Uri(url).Host).ToList();
+        var resolvers = await PinnedAndResolvedAsync(dohHosts);
+        resolvers.AddRange(new[] { "1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4" }.Select(IPAddress.Parse));
+        return new ColituKillSwitch.Allowance
+        {
+            // Everything else resolved so far: the VPN servers and their latency probe hosts.
+            Servers = ColituNetwork.KnownAddresses(apiHosts.Concat(dohHosts)),
+            Api = api,
+            ApiPorts = apiUris.Select(uri => uri.Port).Distinct().ToList(),
+            Resolvers = resolvers,
+            // Plain DNS of the physical interface, app only: server names when DoH is blocked (China).
+            AdapterResolvers = ColituNetwork.AdapterDnsServers(),
+            // ColituGecko: the entries gecko-client dials (its process is the app's uid), only for a Gecko-only connection.
+            Gecko = await GeckoKillSwitchEntriesAsync()
+        };
     }
 
     /// <summary>The pinned addresses of <paramref name="hosts"/> plus a fresh lookup of each.</summary>
@@ -116,14 +139,22 @@ public sealed partial class ColituVpnService
     /// <summary>False when the rules are still in place (no sudo password yet, or nft failed).</summary>
     private async Task<bool> ReleaseKillSwitchAsync(string reason)
     {
-        if (!_killSwitch.IsEngaged)
+        await _killSwitchLock.WaitAsync();
+        try
         {
-            return true;
+            if (!_killSwitch.IsEngaged)
+            {
+                return true;
+            }
+            if (!await _killSwitch.ReleaseAsync())
+            {
+                LogConnection($"Kill switch could not be released ({reason}); it keeps blocking");
+                return false;
+            }
         }
-        if (!await _killSwitch.ReleaseAsync())
+        finally
         {
-            LogConnection($"Kill switch could not be released ({reason}); it keeps blocking");
-            return false;
+            _killSwitchLock.Release();
         }
         KillSwitchRecoveryPending = false;
         _killSwitchHeldAfterFailure = false;

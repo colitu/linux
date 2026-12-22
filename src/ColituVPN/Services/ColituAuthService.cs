@@ -200,11 +200,17 @@ public sealed class ColituAuthService
             return ColituStartupState.SignedOut;
         }
 
+        var generation = Interlocked.Read(ref _sessionGeneration);
         try
         {
             if (IsAccessTokenExpiring())
             {
                 var outcome = await RefreshSingleFlightAsync(_accessToken);
+                if (generation != Interlocked.Read(ref _sessionGeneration))
+                {
+                    // Signed out (or into another account) meanwhile: nothing to resume.
+                    return HasSession ? ColituStartupState.Offline : ColituStartupState.SignedOut;
+                }
                 if (outcome == ColituRefreshOutcome.Terminal)
                 {
                     ClearSession();
@@ -231,6 +237,11 @@ public sealed class ColituAuthService
         {
             // Signed in, but this device is paused: the app shows the paused screen.
             return ColituStartupState.SignedIn;
+        }
+        catch (ColituApiException ex) when (ex.ErrorCode is "SIGNED_OUT" || generation != Interlocked.Read(ref _sessionGeneration))
+        {
+            // The session was replaced while this ran; leave the new one alone.
+            return HasSession ? ColituStartupState.Offline : ColituStartupState.SignedOut;
         }
         catch (ColituApiException ex) when (ex.Terminal || ex.ErrorCode is "SESSION_EXPIRED")
         {
@@ -612,9 +623,12 @@ public sealed class ColituAuthService
                 return ColituAuthResult.Fail("Sign-in response was incomplete.");
             }
 
+            // Requests and refreshes still running for the previous session must not touch it.
+            Interlocked.Increment(ref _sessionGeneration);
             // A new sign-in always re-registers this installation for the signed-in account.
             _session = new ColituSession { PendingEmail = email };
             PendingVerification = false;
+            ColituGeckoStore.Instance.ForgetAccount();
             SaveTokens(tokens.AccessToken, tokens.RefreshToken);
             try
             {
@@ -765,6 +779,7 @@ public sealed class ColituAuthService
 
     private async Task<ColituMeResponse> LoadMeAsync()
     {
+        var generation = Interlocked.Read(ref _sessionGeneration);
         var me = await GetAuthorizedJsonAsync<ColituMeDto>("/me")
             ?? throw new ColituApiException(HttpStatusCode.BadGateway, "Account response was empty.", "INVALID_USER_RESPONSE");
 
@@ -778,6 +793,11 @@ public sealed class ColituAuthService
             entitlement = null;
         }
 
+        if (generation != Interlocked.Read(ref _sessionGeneration))
+        {
+            // Signed out while the account was loading: don't show (or save) it again.
+            throw new ColituApiException(HttpStatusCode.Unauthorized, Loc.I["auth.expired"], "SIGNED_OUT");
+        }
         var subscription = MapSubscription(entitlement);
         CurrentUser = new ColituUser
         {
@@ -948,10 +968,16 @@ public sealed class ColituAuthService
         try
         {
             using var response = await SendClientJsonAsync(HttpMethod.Post, "/auth/refresh", new { refresh_token = _refreshToken }, includeDevice: true);
-            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
-                // Revoked, reused or device-removed refresh tokens cannot recover.
+                // Revoked or reused refresh tokens cannot recover.
                 return ColituRefreshOutcome.Terminal;
+            }
+            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
+            {
+                // A removed device or blocked account can't recover either, but a 403/404 page from a
+                // proxy, CDN or captive portal (no panel error code) must not sign the user out.
+                return await ErrorCodeAsync(response) != null ? ColituRefreshOutcome.Terminal : ColituRefreshOutcome.Transient;
             }
             if (!response.IsSuccessStatusCode)
             {
@@ -968,6 +994,26 @@ public sealed class ColituAuthService
         catch
         {
             return ColituRefreshOutcome.Transient;
+        }
+    }
+
+    /// <summary>The panel's <c>error.code</c>; null when the answer is not the panel's.</summary>
+    private static async Task<string?> ErrorCodeAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("error", out var error)
+                && error.ValueKind == JsonValueKind.Object
+                && error.TryGetProperty("code", out var code)
+                && code.ValueKind == JsonValueKind.String
+                ? code.GetString()
+                : null;
+        }
+        catch
+        {
+            return null;
         }
     }
 
@@ -1165,6 +1211,7 @@ public sealed class ColituAuthService
         SetDevicePause(null);
         // The recovery set carries this account's server credentials.
         ColituVpnService.DeleteRecoverySet();
+        ColituGeckoStore.Instance.ForgetAccount();
         try
         {
             if (File.Exists(SessionPath())) File.Delete(SessionPath());

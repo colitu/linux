@@ -346,6 +346,20 @@ public class ColituGeckoTests
     }
 
     [Fact]
+    public void EntryTargets_SeeEveryEntryOfAProtocolV2Configuration()
+    {
+        // Protocol v2 adds records after the address; several anchors each have several entries, many on 443.
+        string V2(string id, byte[] address) => Entry(id, address) + Record(5, [1])
+            + Convert.ToHexString([7, 0xC8, 0x01, .. new byte[200]]) + Convert.ToHexString([0xAC, 0x02, 3, 1, 2, 3]);
+        var config = $$"""{ "v": 1, "anchors": [ { "id": "01", "kem": "00", "entries": ["{{V2("e1", V4("203.0.113.9", 443))}}", "{{V2("e2", V6("2001:db8::7", 443))}}"] }, { "id": "02", "entries": ["{{V2("e3", Domain("front.example.test", 443))}}", "{{V2("e4", V4("203.0.113.10", 8443))}}"] } ] }""";
+        ColituGeckoRules.EntryTargets(config).Should().Equal(
+            new ColituGeckoTarget("203.0.113.9", 443),
+            new ColituGeckoTarget("2001:db8::7", 443),
+            new ColituGeckoTarget("front.example.test", 443),
+            new ColituGeckoTarget("203.0.113.10", 8443));
+    }
+
+    [Fact]
     public void KillSwitch_PermitsTheGeckoEntries_ForTheAppsUserOnly_OnTheirPorts()
     {
         var allowed = new ColituKillSwitch.Allowance
