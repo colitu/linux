@@ -51,7 +51,7 @@ public partial class ColituMainWindow
             {
                 EmailBox.Text = email;
             }
-            AuthLoginTab.IsChecked = true;
+            ResetAuthToLogin(ColituAuthStep.Password);
             ShowAuth();
         };
     }

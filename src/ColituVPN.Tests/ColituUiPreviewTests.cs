@@ -122,6 +122,64 @@ public class ColituUiPreviewTests
         }, CancellationToken.None).GetAwaiter().GetResult();
     }
 
+    /// <summary>
+    /// The sign-in screen (as on the phones) on every step: choose, password, code (before and after
+    /// sending), sign-up. Each step shows only its own parts; with COLITU_RENDER_DIR set, one PNG each.
+    /// </summary>
+    [Fact]
+    public void Child_SignInScreen_BuildsEveryStep()
+    {
+        Assert.SkipUnless(IsChild, "runs in the child process (SignedInWindow_DrawsEveryPage_InAHeadlessChildProcess)");
+        var dir = Environment.GetEnvironmentVariable("COLITU_RENDER_DIR");
+        var language = Environment.GetEnvironmentVariable("COLITU_RENDER_LANG") is { Length: > 0 } lang ? lang : "tr";
+        Session.Value.Dispatch(() =>
+        {
+            var window = NewWindow(language);
+            try
+            {
+                var steps = new (string Name, bool Register, ColituAuthStep Step, bool Sent)[]
+                {
+                    ("choose", false, ColituAuthStep.Choose, false),
+                    ("password", false, ColituAuthStep.Password, false),
+                    ("code", false, ColituAuthStep.Code, false),
+                    ("code-sent", false, ColituAuthStep.Code, true),
+                    ("register", true, ColituAuthStep.Choose, false),
+                };
+                foreach (var (name, register, step, sent) in steps)
+                {
+                    window.ShowPreviewAuth(register, step, sent, sent ? "user@example.com" : "");
+                    Settle(window);
+                    window.AuthView.IsVisible.Should().BeTrue();
+                    window.AuthLanguageList.Children.Should().HaveCount(Loc.Languages.Length, "one flag per app language");
+                    window.AuthMethodButtons.IsVisible.Should().Be(name == "choose");
+                    window.BrowserSignInPanel.IsVisible.Should().Be(name is "choose" or "register");
+                    window.AuthFormPanel.IsVisible.Should().Be(name != "choose");
+                    window.PasswordFields.IsVisible.Should().Be(name is "password" or "register");
+                    window.RegisterFields.IsVisible.Should().Be(name == "register");
+                    window.CodeEntry.IsVisible.Should().Be(name == "code-sent");
+                    window.AuthTitle.IsVisible.Should().Be(name == "register");
+                    if (name is "choose" or "register")
+                    {
+                        window.GoogleSignInButton.Bounds.Height.Should().Be(52);
+                    }
+                    if (dir == null)
+                    {
+                        continue;
+                    }
+                    Directory.CreateDirectory(dir);
+                    var frame = window.CaptureRenderedFrame();
+                    frame.Should().NotBeNull();
+                    frame!.Save(Path.Combine(dir, $"linux-signin-{name}-{language}.png"));
+                }
+            }
+            finally
+            {
+                window.Close();
+                Loc.I.SetLanguage("tr");
+            }
+        }, CancellationToken.None).GetAwaiter().GetResult();
+    }
+
     private static void Click(ColituMainWindow window, ColituServerRow row)
     {
         var container = window.ServerList.ContainerFromItem(row) as Control;

@@ -13,6 +13,7 @@ namespace ColituVPN.Tests;
 /// (fail-closed), ad-blocking resolvers from the panel's bootstrap, stale update packages removed, unique Xray rule tags (26.10),
 /// pinned cores in the package script, and an old profile database opening with sqlite-net 1.11.
 /// </summary>
+[Collection("ColituAdBlock")]
 public class ColituWindowsParity20261012Tests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("colitu-test-").FullName;
@@ -63,7 +64,7 @@ public class ColituWindowsParity20261012Tests : IDisposable
     public void Source_ArmsBeforeConnecting_KeepsOnFailure_ReleasesOnDisconnectOffSignOutAndExit()
     {
         var root = AppSource();
-        var service = File.ReadAllText(Path.Combine(root, "Services", "ColituVpnService.cs"));
+        var service = ServiceSource(root);
         service.Should().Contain("EngageKillSwitchAsync(\"TUN connecting\")");
         service.Should().Contain("ReleaseKillSwitchAfterFailure(KillSwitchApplies, devicePaused, noPlan)");
         service.Should().Contain("ReleaseKillSwitchAsync(\"disconnected by the user\")");
@@ -85,7 +86,7 @@ public class ColituWindowsParity20261012Tests : IDisposable
     }
 
     [Fact]
-    public void AdBlock_Remember_EmptyOrMissingNeverTurnsItOff()
+    public void AdBlock_Remember_KeepsThePanelList_FieldMissingKeepsIt_EmptyListTurnsItOff()
     {
         var path = Path.Combine(_folder, "adblock.json");
         ColituAdBlock.ResetForTest(null);
@@ -96,16 +97,28 @@ public class ColituWindowsParity20261012Tests : IDisposable
         File.ReadAllText(path).Should().Contain("dns-a.example.test");
 
         ColituAdBlock.Remember(Json("""{"user":{}}"""), path).Should().BeFalse();
-        ColituAdBlock.Remember(Json("""{"ad_block":{"doh":[]}}"""), path).Should().BeFalse();
         ColituAdBlock.Servers.Should().Equal("https://dns-a.example.test/dns-query");
-        File.ReadAllText(path).Should().Contain("dns-a.example.test");
+
+        ColituAdBlock.Remember(Json("""{"ad_block":{"doh":["https://dns-a.example.test/dns-query"]}}"""), path).Should().BeFalse("unchanged");
+
+        // An empty list from the panel turns ad blocking off (ticket f342d3d8), and it is kept.
+        ColituAdBlock.Remember(Json("""{"ad_block":{"doh":[]}}"""), path).Should().BeTrue();
+        ColituAdBlock.Servers.Should().BeEmpty();
+        ColituAdBlock.Available.Should().BeFalse("the switch is hidden");
+        File.ReadAllText(path).Trim().Should().Be("[]");
+        ColituAdBlock.ResetForTest(null);
+        ColituAdBlock.Servers.Should().Equal(ColituAdBlock.Embedded);
+
+        // Names again: back on.
+        ColituAdBlock.Remember(Json("""{"ad_block":{"doh":["https://dns-b.example.test/dns-query"]}}"""), path).Should().BeTrue();
+        ColituAdBlock.Servers.Should().Equal("https://dns-b.example.test/dns-query");
     }
 
     // ── Ping targets are never read from the user's folder (L3-04) ─────
     [Fact]
     public void PingTargets_NotReadFromDisk()
     {
-        var service = File.ReadAllText(Path.Combine(AppSource(), "Services", "ColituVpnService.cs"));
+        var service = ServiceSource(AppSource());
         service.Should().NotContain("LoadTargets(").And.NotContain("SaveTargets(").And.Contain("DeleteLegacyPingTargets();");
     }
 
@@ -228,6 +241,11 @@ public class ColituWindowsParity20261012Tests : IDisposable
         // CVE-2025-6965 is fixed in SQLite 3.50.2.
         Version.Parse(db.ExecuteScalar<string>("select sqlite_version()")).Should().BeGreaterThanOrEqualTo(new Version(3, 50, 2));
     }
+
+    // ColituVpnService is a partial class split over ColituVpnService*.cs: read all of it.
+    private static string ServiceSource(string root) =>
+        string.Concat(Directory.GetFiles(Path.Combine(root, "Services"), "ColituVpnService*.cs")
+            .Order(StringComparer.Ordinal).Select(File.ReadAllText));
 
     private static string AppSource()
     {

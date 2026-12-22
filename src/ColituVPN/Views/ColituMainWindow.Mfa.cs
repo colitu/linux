@@ -43,7 +43,7 @@ public partial class ColituMainWindow
     private void ShowMfa(ColituAuthResult challenge)
     {
         _mfaToken = challenge.MfaToken;
-        _mfaEmail = challenge.Message ?? EmailBox.Text?.Trim() ?? "";
+        _mfaEmail = string.IsNullOrWhiteSpace(challenge.Message) ? EmailBox.Text?.Trim() ?? "" : challenge.Message;
         _mfaExpiresAt = DateTime.UtcNow + TimeSpan.FromSeconds(Math.Max(30, challenge.MfaExpiresInSeconds)) - MfaExpiryMargin;
         _mfaByEmail = challenge.MfaByEmail;
         ShowView(MfaView);
@@ -169,7 +169,7 @@ public partial class ColituMainWindow
     {
         _mfaToken = null;
         MfaCodeBox.Text = "";
-        AuthLoginTab.IsChecked = true;
+        _registerMode = false;
         ShowAuth();
         if (error != null)
         {

@@ -45,6 +45,11 @@ public partial class ColituMainWindow : Window
         {
             ShowToast(Loc.I[key], key.StartsWith("err", StringComparison.Ordinal));
             ApplyStatus();
+            if (key is "warn.adBlockPaused" or "info.adBlockBack")
+            {
+                // The settings line under the ad-blocking switch follows the pause.
+                ApplyPreferencesToUi();
+            }
         });
         _auth.SessionExpired += _ => Dispatcher.UIThread.Post(async () => await GuardAsync("SessionExpired", OnSessionExpiredAsync));
         _updater.UpdateAvailable += info => Dispatcher.UIThread.Post(() => ShowUpdate(info));
@@ -316,6 +321,17 @@ public partial class ColituMainWindow : Window
         Navigate(page, animate: false, load: false);
     }
 
+    /// <summary>The preview test: the sign-in screen on one step (nothing is sent).</summary>
+    internal void ShowPreviewAuth(bool register, ColituAuthStep step, bool codeSent = false, string email = "")
+    {
+        _registerMode = register;
+        _authStep = step;
+        EmailBox.Text = email;
+        ShowAuth();
+        _signInCodeSent = codeSent;
+        ApplyAuthMode();
+    }
+
     /// <summary>The preview test: the location list built from <paramref name="servers"/> by the real <see cref="RenderServers"/>.</summary>
     internal void PreviewSetServers(List<ColituVpnServer> servers)
     {
@@ -553,34 +569,36 @@ public partial class ColituMainWindow : Window
 
     private void BuildLanguageSelectors()
     {
-        foreach (var (host, group) in new (Panel, string)[] { (AuthLanguageList, "AuthLang"), (SettingsLanguageList, "SettingsLang") })
+        BuildAuthFlags();
+        SettingsLanguageList.Children.Clear();
+        foreach (var language in Loc.Languages)
         {
-            host.Children.Clear();
-            foreach (var language in Loc.Languages)
+            var option = new RadioButton
             {
-                var option = new RadioButton
-                {
-                    Content = language switch { "ru" => "Русский", "tr" => "Türkçe", _ => "English" },
-                    GroupName = group,
-                    Tag = language,
-                    Theme = Resource<ControlTheme>("SegmentOption"),
-                    IsChecked = language == Loc.I.Language,
-                    MinHeight = group == "AuthLang" ? 30 : 40,
-                    FontSize = group == "AuthLang" ? 12.5 : 13.5
-                };
-                if (group == "AuthLang")
-                {
-                    option.Padding = new Thickness(10, 0);
-                }
-                option.IsCheckedChanged += LanguageOption_Checked;
-                host.Children.Add(option);
-            }
+                Content = language switch { "ru" => "Русский", "tr" => "Türkçe", _ => "English" },
+                GroupName = "SettingsLang",
+                Tag = language,
+                Theme = Resource<ControlTheme>("SegmentOption"),
+                IsChecked = language == Loc.I.Language,
+                MinHeight = 40,
+                FontSize = 13.5
+            };
+            option.IsCheckedChanged += LanguageOption_Checked;
+            SettingsLanguageList.Children.Add(option);
         }
     }
 
     private void LanguageOption_Checked(object? sender, RoutedEventArgs e)
     {
-        if (sender is not RadioButton { Tag: string language, IsChecked: true } || language == Loc.I.Language)
+        if (sender is RadioButton { Tag: string language, IsChecked: true })
+        {
+            SelectLanguage(language);
+        }
+    }
+
+    private void SelectLanguage(string language)
+    {
+        if (language == Loc.I.Language)
         {
             return;
         }

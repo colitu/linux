@@ -32,7 +32,7 @@ public partial class ColituMainWindow
             _resendTimer?.Stop();
             StopVerifyWatch();
             await _auth.LogoutAsync();
-            AuthLoginTab.IsChecked = true;
+            ResetAuthToLogin(ColituAuthStep.Choose);
             ShowAuth();
         };
         Activated += async (_, _) =>

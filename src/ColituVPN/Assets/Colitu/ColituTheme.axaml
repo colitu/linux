@@ -426,8 +426,20 @@
                 <Style Selector="^:pointerover">
                     <Setter Property="Foreground" Value="White" />
                 </Style>
+                <!--  The tab itself shows hover, press and the open page (2026-12-11 "you press and
+                      can't tell where you are"): the sliding NavThumb alone was not always drawn.  -->
+                <Style Selector="^:pointerover /template/ Border#Body">
+                    <Setter Property="Background" Value="#1AFFFFFF" />
+                </Style>
+                <Style Selector="^:pressed /template/ Border#Body">
+                    <Setter Property="Background" Value="#33FFFFFF" />
+                </Style>
                 <Style Selector="^:checked">
                     <Setter Property="Foreground" Value="{StaticResource OnAccentBrush}" />
+                </Style>
+                <Style Selector="^:checked /template/ Border#Body">
+                    <Setter Property="Background" Value="{StaticResource ActionBrush}" />
+                    <Setter Property="BoxShadow" Value="0 8 24 0 #669F8CFF" />
                 </Style>
                 <!--  Keyboard focus (Tab): a lilac ring, never shown for mouse clicks.  -->
                 <Style Selector="^:focus-visible /template/ Border#Body">

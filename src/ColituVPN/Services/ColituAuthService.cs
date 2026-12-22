@@ -263,6 +263,70 @@ public sealed class ColituAuthService
         return await AuthenticateAsync("/auth/login", new { email = email.Trim(), password }, email.Trim(), sendCode: true, mfaCapable: true);
     }
 
+    /// <summary>Where a password-free sign-in came from (the panel's sign-up screening reads it).</summary>
+    public const string EmailCodeSource = "app:linux";
+
+    /// <summary>Body of POST /auth/email-code/start.</summary>
+    internal static object EmailCodeStartBody(string email, string locale) => new { email = email.Trim(), locale };
+
+    /// <summary>Body of POST /auth/email-code/verify (no invite: this app has no invite field).</summary>
+    internal static object EmailCodeVerifyBody(string email, string code, string locale) =>
+        new { email = email.Trim(), code = code.Trim(), locale, source = EmailCodeSource };
+
+    /// <summary>
+    /// Password-free sign-in, step 1: e-mails a 6-digit code. The panel answers 204 whether or
+    /// not the address has an account (the account is opened when the code is checked).
+    /// </summary>
+    public async Task RequestSignInCodeAsync(string email)
+    {
+        using var response = await SendClientJsonAsync(HttpMethod.Post, "/auth/email-code/start", EmailCodeStartBody(email, Loc.I.Language), mfaCapable: true);
+        await EnsureSuccessAsync(response);
+    }
+
+    /// <summary>
+    /// Password-free sign-in, step 2: the code from the e-mail. Answers exactly like
+    /// <see cref="LoginAsync"/> (tokens, a 2FA challenge, or an error).
+    /// </summary>
+    public async Task<ColituAuthResult> SignInWithCodeAsync(string email, string code)
+    {
+        return await AuthenticateAsync("/auth/email-code/verify", EmailCodeVerifyBody(email, code, Loc.I.Language), email.Trim(), sendCode: true, mfaCapable: true);
+    }
+
+    /// <summary>
+    /// Google / Telegram sign-in through the system browser: PKCE + loopback redirect, then the
+    /// code is exchanged like a password login (tokens, MFA challenge, device registration).
+    /// Throws <see cref="OperationCanceledException"/> when cancelled.
+    /// </summary>
+    public async Task<ColituAuthResult> BrowserSignInAsync(string provider, CancellationToken ct)
+    {
+        var verifier = ColituBrowserSignIn.NewVerifier();
+        var state = ColituBrowserSignIn.NewState();
+        var page = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Colitu</title></head>"
+            + "<body style=\"font-family:sans-serif;text-align:center;margin-top:20vh\"><p>"
+            + System.Net.WebUtility.HtmlEncode(Loc.I["signin.done"]) + "</p></body></html>";
+        string code;
+        string redirect;
+        using (var listener = new ColituLoopbackListener(state, page))
+        {
+            redirect = listener.RedirectUri;
+            var url = ColituBrowserSignIn.StartUrl(provider, ColituBrowserSignIn.Challenge(verifier), redirect, state, Loc.I.Language);
+            if (url == null || !ColituShell.OpenUrl(url, allowMail: false))
+            {
+                return ColituAuthResult.Fail(Loc.I["err.generic"]);
+            }
+            var got = await listener.WaitForCodeAsync(ColituBrowserSignIn.Lifetime, ct);
+            if (got == null)
+            {
+                return ColituAuthResult.Fail(Loc.I["signin.err.failed"]);
+            }
+            code = got;
+        }
+        // One exchange attempt: the code is single use and a wrong verifier burns it.
+        return await AuthenticateAsync("/auth/app-signin/exchange",
+            new { code, code_verifier = verifier, redirect_uri = redirect, locale = Loc.I.Language },
+            "", sendCode: true, mfaCapable: true);
+    }
+
     /// <summary>
     /// Second sign-in step: the 6-digit code from the authenticator app, or a recovery
     /// code. Success is the same as a successful <see cref="LoginAsync"/>.
@@ -1298,8 +1362,10 @@ public sealed class ColituAuthService
             "TRIAL_ALREADY_USED" => loc["err.trialUsed"],
             "EMAIL_NOT_VERIFIED" => loc["err.notVerified"],
             "VERIFICATION_CODE_INVALID" => loc["verify.err.invalid"],
+            "INVALID_EMAIL" => loc["auth.err.email"],
             "VERIFICATION_CODE_EXPIRED" => loc["verify.err.expired"],
             "VERIFICATION_RATE_LIMITED" => loc["verify.err.wait"],
+            "APP_SIGNIN_INVALID" => loc["signin.err.failed"],
             "AUTH_INVALID_PASSWORD" => loc["auth.err.password"],
             "EMAIL_DELIVERY_UNAVAILABLE" => loc["verify.err.mail"],
             "SUPPORT_FILE_TOO_LARGE" or "SUPPORT_FILE_TYPE" => loc["support.err.file"],

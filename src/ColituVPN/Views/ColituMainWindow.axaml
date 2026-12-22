@@ -20,6 +20,55 @@
     WindowStartupLocation="CenterScreen">
 
     <Window.Resources>
+        <!-- Sign-in method pills (as on colitu.com/login and the phones): Google white,
+             Telegram blue, the e-mail ways dark glass. 52 high, full width. -->
+        <ControlTheme
+            x:Key="MethodButton"
+            BasedOn="{StaticResource SecondaryButton}"
+            TargetType="Button">
+            <Setter Property="Height" Value="52" />
+            <Setter Property="FontSize" Value="15.5" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </ControlTheme>
+        <ControlTheme
+            x:Key="GoogleButton"
+            BasedOn="{StaticResource MethodButton}"
+            TargetType="Button">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="Foreground" Value="#1F1F1F" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Style Selector="^:pointerover /template/ Border#Body">
+                <Setter Property="Background" Value="#ECECF1" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+            </Style>
+            <Style Selector="^:pressed /template/ Border#Body">
+                <Setter Property="Background" Value="#DCDCE3" />
+            </Style>
+            <Style Selector="^:disabled">
+                <Setter Property="Foreground" Value="#1F1F1F" />
+                <Setter Property="Opacity" Value="0.5" />
+            </Style>
+        </ControlTheme>
+        <ControlTheme
+            x:Key="TelegramButton"
+            BasedOn="{StaticResource MethodButton}"
+            TargetType="Button">
+            <Setter Property="Background" Value="#2AABEE" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Style Selector="^:pointerover /template/ Border#Body">
+                <Setter Property="Background" Value="#229ED9" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+            </Style>
+            <Style Selector="^:pressed /template/ Border#Body">
+                <Setter Property="Background" Value="#1C8EC4" />
+            </Style>
+            <Style Selector="^:disabled">
+                <Setter Property="Foreground" Value="White" />
+                <Setter Property="Opacity" Value="0.5" />
+            </Style>
+        </ControlTheme>
         <StreamGeometry x:Key="IconRefresh">M20 12a8 8 0 1 1-2.34-5.66 M20 4v4.5h-4.5</StreamGeometry>
         <StreamGeometry x:Key="IconEdit">M4 20h4L19 9l-4-4L4 16z M13.5 6.5l4 4</StreamGeometry>
         <StreamGeometry x:Key="IconStar">M12 3.2l2.7 5.5 6 .9-4.35 4.25 1.03 6L12 17l-5.38 2.85 1.03-6L3.3 9.6l6-.9z</StreamGeometry>
@@ -422,146 +471,165 @@
             </Panel>
 
             <!-- ── Sign in / sign up ───────────────────────────────────────── -->
-            <Grid
+            <!-- As on the phones: near-black page, the wordmark and the sign-in methods in
+                 the middle, round language flags and a quiet footer at the bottom.
+                 Steps (choose / password / code / sign-up) are switched in ColituMainWindow.Auth.cs. -->
+            <Panel
                 x:Name="AuthView"
-                ColumnDefinitions="1.05*,*"
+                Background="#07080C"
                 IsVisible="False">
-                <Border
-                    Margin="14,14,0,14"
-                    Padding="0"
-                    Classes="panel"
-                    ClipToBounds="True"
-                    CornerRadius="28">
-                    <Panel>
+                <Grid RowDefinitions="*,Auto">
+                    <ScrollViewer
+                        Margin="0,56,0,0"
+                        HorizontalScrollBarVisibility="Disabled"
+                        VerticalScrollBarVisibility="Auto">
                         <StackPanel
-                            Margin="36,32"
-                            HorizontalAlignment="Left"
-                            VerticalAlignment="Top"
-                            Orientation="Horizontal">
-                            <Image Height="26" Source="/Assets/Colitu/mark.png" />
-                            <Viewbox
-                                Height="14"
-                                Margin="12,0,0,0"
-                                VerticalAlignment="Center">
+                            x:Name="AuthCard"
+                            Width="400"
+                            Margin="0,8,0,24"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center">
+                            <Viewbox Height="24" HorizontalAlignment="Center">
                                 <Panel>
                                     <Path Data="{StaticResource ColituWordmarkGeometry}" Fill="White" />
                                     <Path Data="{StaticResource ColituVpnGeometry}" Fill="{StaticResource AccentBrush}" />
                                 </Panel>
                             </Viewbox>
-                        </StackPanel>
-                        <!-- Turning globe of dots, the hero of the phone sign-in. -->
-                        <v:ColituParticles
-                            Width="330"
-                            Height="330"
-                            Margin="0,0,0,150"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            Color="#9F8CFF"
-                            Color2="#C4B5FD"
-                            Energy="0.5"
-                            Mode="Sphere" />
-                        <StackPanel Margin="36,0,36,40" VerticalAlignment="Bottom">
-                            <Border
-                                Padding="14,6"
-                                HorizontalAlignment="Left"
-                                Background="#149F8CFF"
-                                BorderBrush="#669F8CFF"
-                                BorderThickness="1"
-                                CornerRadius="999">
-                                <TextBlock
-                                    Classes="kicker"
-                                    FontWeight="Bold"
-                                    Foreground="{StaticResource LilacBrush}"
-                                    Text="{s:T auth.kicker}" />
-                            </Border>
-                            <TextBlock
-                                MaxWidth="440"
-                                Margin="0,18,0,0"
-                                HorizontalAlignment="Left"
-                                Classes="display"
-                                Text="{s:T auth.heroTitle}" />
-                            <TextBlock
-                                MaxWidth="420"
-                                Margin="0,12,0,0"
-                                HorizontalAlignment="Left"
-                                Classes="muted"
-                                FontSize="15"
-                                Text="{s:T auth.heroSub}" />
-                        </StackPanel>
-                    </Panel>
-                </Border>
 
-                <Panel Grid.Column="1">
-                    <Border
-                        Margin="0,16,120,0"
-                        Padding="3"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Top"
-                        Classes="segmentHost"
-                        ZIndex="2">
-                        <StackPanel x:Name="AuthLanguageList" Orientation="Horizontal" />
-                    </Border>
-
-                    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                        <StackPanel
-                            x:Name="AuthCard"
-                            Width="420"
-                            Margin="0,70,0,30"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center">
                             <TextBlock
                                 x:Name="AuthTitle"
+                                Margin="0,30,0,0"
                                 HorizontalAlignment="Center"
                                 Classes="h1"
-                                TextAlignment="Center" />
-                            <TextBlock
-                                x:Name="AuthSubtitle"
-                                Margin="0,10,0,0"
-                                HorizontalAlignment="Center"
-                                Classes="muted"
+                                Text="{s:T auth.registerTitle}"
                                 TextAlignment="Center" />
 
-                            <!-- The form sits in a glass card, like the phone sign-in. -->
-                            <Border
-                                Margin="0,24,0,0"
-                                Padding="24,22,24,20"
-                                Classes="panel">
-                                <StackPanel>
-                                    <Border Classes="segmentHost">
-                                        <UniformGrid Rows="1">
-                                            <RadioButton
-                                                x:Name="AuthLoginTab"
-                                                Content="{s:T auth.login}"
-                                                GroupName="AuthTab"
-                                                IsChecked="True"
-                                                Theme="{StaticResource SegmentOption}" />
-                                            <RadioButton
-                                                x:Name="AuthRegisterTab"
-                                                Content="{s:T auth.register}"
-                                                GroupName="AuthTab"
-                                                Theme="{StaticResource SegmentOption}" />
-                                        </UniformGrid>
-                                    </Border>
+                            <Button
+                                x:Name="AuthMethodBackButton"
+                                Margin="2,30,0,0"
+                                HorizontalAlignment="Left"
+                                Theme="{StaticResource LinkButton}" />
 
+                            <!-- Google / Telegram through the browser (ColituBrowserSignIn). -->
+                            <StackPanel x:Name="BrowserSignInPanel" Margin="0,34,0,0">
+                                <StackPanel x:Name="BrowserSignInButtons" Spacing="10">
+                                    <Button
+                                        x:Name="GoogleSignInButton"
+                                        AutomationProperties.Name="{s:T signin.google}"
+                                        Theme="{StaticResource GoogleButton}">
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Viewbox Width="20" Height="20" VerticalAlignment="Center">
+                                                <Canvas Width="24" Height="24">
+                                                    <Path Data="M22.6 12.3c0-.8-.1-1.5-.2-2.3H12v4.3h5.9a5 5 0 0 1-2.2 3.3v2.8h3.6c2.1-1.9 3.3-4.8 3.3-8.1Z" Fill="#4285F4" />
+                                                    <Path Data="M12 23c3 0 5.5-1 7.3-2.7l-3.6-2.8c-1 .7-2.2 1.1-3.7 1.1-2.9 0-5.3-1.9-6.2-4.5H2.1v2.9A11 11 0 0 0 12 23Z" Fill="#34A853" />
+                                                    <Path Data="M5.8 14.1a6.6 6.6 0 0 1 0-4.2V7H2.1a11 11 0 0 0 0 9.9l3.7-2.8Z" Fill="#FBBC05" />
+                                                    <Path Data="M12 5.4c1.6 0 3.1.6 4.2 1.7l3.2-3.2A11 11 0 0 0 2.1 7l3.7 2.9C6.7 7.3 9.1 5.4 12 5.4Z" Fill="#EA4335" />
+                                                </Canvas>
+                                            </Viewbox>
+                                            <TextBlock VerticalAlignment="Center" Text="{s:T signin.google}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button
+                                        x:Name="TelegramSignInButton"
+                                        AutomationProperties.Name="{s:T signin.telegram}"
+                                        Theme="{StaticResource TelegramButton}">
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Viewbox Width="22" Height="22" VerticalAlignment="Center">
+                                                <Canvas Width="24" Height="24">
+                                                    <Ellipse Canvas.Left="1" Canvas.Top="1" Width="22" Height="22" Fill="White" />
+                                                    <Path Data="M17.9 7.1 15.6 17.6c-.2.8-.6 1-1.3.6l-3.4-2.5-1.7 1.6c-.2.2-.3.3-.7.3l.3-3.5 6.4-5.8c.3-.2-.1-.4-.4-.2l-7.9 5-3.4-1.1c-.7-.2-.8-.7.2-1.1l13.3-5.1c.6-.2 1.2.1 1 1.1Z" Fill="#2AABEE" />
+                                                </Canvas>
+                                            </Viewbox>
+                                            <TextBlock VerticalAlignment="Center" Text="{s:T signin.telegram}" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                                <StackPanel x:Name="BrowserSignInWaiting" IsVisible="False">
                                     <TextBlock
-                                        Margin="2,22,0,8"
-                                        Classes="fieldLabel"
-                                        Text="{s:T auth.email}" />
-                                    <Border Classes="field">
-                                        <TextBox
-                                            x:Name="EmailBox"
-                                            Classes="bare"
-                                            PlaceholderText="{s:T auth.emailHint}" />
-                                    </Border>
-                                    <TextBlock
-                                        x:Name="RegisterEmailHint"
-                                        Margin="2,6,0,0"
-                                        FontSize="12"
+                                        HorizontalAlignment="Center"
+                                        FontSize="14"
                                         Foreground="{StaticResource MutedBrush}"
-                                        IsVisible="False"
-                                        Text="{s:T auth.registerEmailHint}"
-                                        TextWrapping="Wrap" />
+                                        Text="{s:T signin.waiting}" />
+                                    <Button
+                                        x:Name="BrowserSignInCancelButton"
+                                        Height="44"
+                                        Margin="0,12,0,0"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Center"
+                                        Content="{s:T signin.cancel}"
+                                        Theme="{StaticResource SecondaryButton}" />
+                                </StackPanel>
+                            </StackPanel>
 
+                            <!-- The two e-mail ways in ("choose" step only). -->
+                            <StackPanel
+                                x:Name="AuthMethodButtons"
+                                Margin="0,10,0,0"
+                                Spacing="10">
+                                <Button x:Name="AuthMethodCodeButton" Theme="{StaticResource MethodButton}">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <Path
+                                            Width="19"
+                                            Height="19"
+                                            VerticalAlignment="Center"
+                                            Data="{StaticResource IconMail}"
+                                            Stretch="Uniform"
+                                            Stroke="{StaticResource TextBrush}"
+                                            StrokeThickness="1.7" />
+                                        <TextBlock VerticalAlignment="Center" Text="{s:T auth.method.code}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="AuthMethodPasswordButton" Theme="{StaticResource MethodButton}">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <Path
+                                            Width="19"
+                                            Height="19"
+                                            VerticalAlignment="Center"
+                                            Data="{StaticResource IconLock}"
+                                            Stretch="Uniform"
+                                            Stroke="{StaticResource TextBrush}"
+                                            StrokeThickness="1.7" />
+                                        <TextBlock VerticalAlignment="Center" Text="{s:T auth.method.password}" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+
+                            <!-- Sign-up: "or" between the providers and the form. -->
+                            <Grid
+                                x:Name="AuthOrDivider"
+                                Margin="0,22,0,0"
+                                ColumnDefinitions="*,Auto,*">
+                                <Border Height="1" VerticalAlignment="Center" Background="{StaticResource LineBrush}" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Margin="12,0"
+                                    FontSize="13"
+                                    Foreground="{StaticResource MutedBrush}"
+                                    Text="{s:T signin.or}" />
+                                <Border Grid.Column="2" Height="1" VerticalAlignment="Center" Background="{StaticResource LineBrush}" />
+                            </Grid>
+
+                            <!-- Password, code and sign-up forms. -->
+                            <StackPanel x:Name="AuthFormPanel">
+                                <TextBlock
+                                    Margin="2,18,0,8"
+                                    Classes="fieldLabel"
+                                    Text="{s:T auth.email}" />
+                                <Border Classes="field">
+                                    <TextBox
+                                        x:Name="EmailBox"
+                                        Classes="bare"
+                                        PlaceholderText="{s:T auth.emailHint}" />
+                                </Border>
+                                <TextBlock
+                                    x:Name="RegisterEmailHint"
+                                    Margin="2,6,0,0"
+                                    FontSize="12"
+                                    Foreground="{StaticResource MutedBrush}"
+                                    Text="{s:T auth.registerEmailHint}"
+                                    TextWrapping="Wrap" />
+
+                                <StackPanel x:Name="PasswordFields">
                                     <TextBlock
                                         Margin="2,16,0,8"
                                         Classes="fieldLabel"
@@ -583,84 +651,187 @@
                                             </Button>
                                         </Grid>
                                     </Border>
+                                    <Button
+                                        x:Name="ForgotButton"
+                                        Margin="0,10,2,0"
+                                        HorizontalAlignment="Right"
+                                        Content="{s:T auth.forgot}"
+                                        Theme="{StaticResource LinkButton}" />
+                                </StackPanel>
 
-                                    <StackPanel x:Name="RegisterFields" IsVisible="False">
+                                <StackPanel x:Name="RegisterFields">
+                                    <TextBlock
+                                        Margin="2,16,0,8"
+                                        Classes="fieldLabel"
+                                        Text="{s:T auth.passwordRepeat}" />
+                                    <Border Classes="field">
+                                        <TextBox
+                                            x:Name="PasswordRepeatBox"
+                                            Classes="bare"
+                                            PasswordChar="•" />
+                                    </Border>
+                                    <StackPanel Margin="2,18,0,0" Orientation="Horizontal">
+                                        <CheckBox x:Name="TermsCheck" Theme="{StaticResource FieldCheck}" />
+                                        <Button
+                                            x:Name="TermsLink"
+                                            VerticalAlignment="Center"
+                                            Content="{s:T auth.terms}"
+                                            Theme="{StaticResource LinkButton}" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- Password-free sign-in: the e-mailed 6-digit code. -->
+                                <StackPanel x:Name="CodeFields">
+                                    <TextBlock
+                                        x:Name="CodeHint"
+                                        Margin="2,6,0,0"
+                                        FontSize="12"
+                                        Foreground="{StaticResource MutedBrush}"
+                                        Text="{s:T auth.code.hint}"
+                                        TextWrapping="Wrap" />
+                                    <StackPanel x:Name="CodeEntry">
+                                        <TextBlock
+                                            x:Name="CodeSentText"
+                                            Margin="2,16,0,0"
+                                            Classes="muted"
+                                            TextWrapping="Wrap" />
                                         <TextBlock
                                             Margin="2,16,0,8"
                                             Classes="fieldLabel"
-                                            Text="{s:T auth.passwordRepeat}" />
+                                            Text="{s:T auth.code.label}" />
                                         <Border Classes="field">
                                             <TextBox
-                                                x:Name="PasswordRepeatBox"
+                                                x:Name="SignInCodeBox"
                                                 Classes="bare"
-                                                PasswordChar="•" />
+                                                MaxLength="6"
+                                                PlaceholderText="000000" />
                                         </Border>
-                                        <StackPanel Margin="2,18,0,0" Orientation="Horizontal">
-                                            <CheckBox x:Name="TermsCheck" Theme="{StaticResource FieldCheck}" />
-                                            <Button
-                                                x:Name="TermsLink"
-                                                VerticalAlignment="Center"
-                                                Content="{s:T auth.terms}"
-                                                Theme="{StaticResource LinkButton}" />
-                                        </StackPanel>
                                     </StackPanel>
-
-                                    <Border
-                                        x:Name="AuthErrorBox"
-                                        Margin="0,18,0,0"
-                                        Classes="errorBox"
-                                        IsVisible="False">
-                                        <TextBlock x:Name="AuthErrorText" Classes="errorText" />
-                                    </Border>
-
-                                    <Button
-                                        x:Name="AuthSubmitButton"
-                                        Height="52"
-                                        Margin="0,22,0,0"
-                                        HorizontalAlignment="Stretch"
-                                        Theme="{StaticResource PrimaryButton}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Ellipse
-                                                x:Name="AuthSpinner"
-                                                Margin="0,0,10,0"
-                                                Classes="spinner onAccent"
-                                                IsVisible="False" />
-                                            <TextBlock x:Name="AuthSubmitText" FontSize="15.5" />
-                                        </StackPanel>
-                                    </Button>
-
-                                    <Grid Margin="0,16,0,0" ColumnDefinitions="Auto,*">
-                                        <Button
-                                            x:Name="ForgotButton"
-                                            HorizontalAlignment="Left"
-                                            Content="{s:T auth.forgot}"
-                                            Theme="{StaticResource LinkButton}" />
-                                        <StackPanel
-                                            Grid.Column="1"
-                                            HorizontalAlignment="Right"
-                                            Orientation="Horizontal">
-                                            <Path
-                                                Width="13"
-                                                Height="13"
-                                                Margin="0,0,6,0"
-                                                Data="{StaticResource IconLock}"
-                                                Stretch="Uniform"
-                                                Stroke="{StaticResource DimBrush}"
-                                                StrokeThickness="1.6" />
-                                            <TextBlock
-                                                MaxWidth="220"
-                                                FontSize="12"
-                                                Foreground="{StaticResource MutedBrush}"
-                                                Text="{s:T auth.remember}"
-                                                TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </Grid>
                                 </StackPanel>
-                            </Border>
+
+                                <Border
+                                    x:Name="AuthErrorBox"
+                                    Margin="0,18,0,0"
+                                    Classes="errorBox"
+                                    IsVisible="False">
+                                    <TextBlock x:Name="AuthErrorText" Classes="errorText" />
+                                </Border>
+
+                                <Button
+                                    x:Name="AuthSubmitButton"
+                                    Height="52"
+                                    Margin="0,22,0,0"
+                                    HorizontalAlignment="Stretch"
+                                    Theme="{StaticResource PrimaryButton}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse
+                                            x:Name="AuthSpinner"
+                                            Margin="0,0,10,0"
+                                            Classes="spinner onAccent"
+                                            IsVisible="False" />
+                                        <TextBlock x:Name="AuthSubmitText" FontSize="15.5" />
+                                    </StackPanel>
+                                </Button>
+
+                                <!-- Password step: "you stay signed in" and the code instead of the password. -->
+                                <StackPanel x:Name="PasswordExtras" Margin="0,16,0,0" HorizontalAlignment="Center">
+                                    <StackPanel HorizontalAlignment="Center" Orientation="Horizontal">
+                                        <Path
+                                            Width="13"
+                                            Height="13"
+                                            Margin="0,0,6,0"
+                                            Data="{StaticResource IconLock}"
+                                            Stretch="Uniform"
+                                            Stroke="{StaticResource DimBrush}"
+                                            StrokeThickness="1.6" />
+                                        <TextBlock
+                                            FontSize="12"
+                                            Foreground="{StaticResource MutedBrush}"
+                                            Text="{s:T auth.remember}"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Button
+                                        x:Name="AuthCodeInsteadButton"
+                                        Margin="0,12,0,0"
+                                        HorizontalAlignment="Center"
+                                        Content="{s:T auth.code.instead}"
+                                        Theme="{StaticResource LinkButton}" />
+                                </StackPanel>
+
+                                <!-- Code step, after sending: another address / send again. -->
+                                <Grid
+                                    x:Name="CodeLinks"
+                                    Margin="2,16,2,0"
+                                    ColumnDefinitions="Auto,*,Auto">
+                                    <Button
+                                        x:Name="CodeChangeEmailButton"
+                                        Content="{s:T auth.code.changeEmail}"
+                                        Theme="{StaticResource LinkButton}" />
+                                    <Button
+                                        x:Name="CodeResendButton"
+                                        Grid.Column="2"
+                                        Content="{s:T auth.code.resend}"
+                                        Theme="{StaticResource LinkButton}" />
+                                </Grid>
+                            </StackPanel>
+
+                            <!-- "New to Colitu? / Create a free account" or "Already have an account? / Sign in". -->
+                            <StackPanel Margin="0,26,0,0" HorizontalAlignment="Center">
+                                <TextBlock
+                                    x:Name="AuthSwitchPrompt"
+                                    HorizontalAlignment="Center"
+                                    FontSize="13.5"
+                                    Foreground="{StaticResource MutedBrush}" />
+                                <Button
+                                    x:Name="AuthSwitchButton"
+                                    Margin="0,6,0,0"
+                                    HorizontalAlignment="Center"
+                                    FontSize="14.5"
+                                    Theme="{StaticResource LinkButton}" />
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
-                </Panel>
-            </Grid>
+
+                    <!-- Language flags, no-logs line and links. -->
+                    <StackPanel
+                        Grid.Row="1"
+                        Margin="0,8,0,24"
+                        HorizontalAlignment="Center">
+                        <StackPanel
+                            x:Name="AuthLanguageList"
+                            HorizontalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="16" />
+                        <TextBlock
+                            Margin="0,14,0,0"
+                            HorizontalAlignment="Center"
+                            FontSize="12.5"
+                            Foreground="#6F7384"
+                            Text="{s:T auth.noLogs}" />
+                        <StackPanel
+                            Margin="0,6,0,0"
+                            HorizontalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="18">
+                            <Button
+                                x:Name="AuthTermsLink"
+                                Content="{s:T settings.terms}"
+                                Foreground="#6F7384"
+                                Theme="{StaticResource LinkButton}" />
+                            <Button
+                                x:Name="AuthPrivacyLink"
+                                Content="{s:T settings.privacy}"
+                                Foreground="#6F7384"
+                                Theme="{StaticResource LinkButton}" />
+                            <Button
+                                x:Name="AuthSiteLink"
+                                Content="colitu.com"
+                                Foreground="#6F7384"
+                                Theme="{StaticResource LinkButton}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Panel>
 
             <!-- ── Password reset ──────────────────────────────────────────── -->
             <Panel x:Name="ResetView" IsVisible="False">
@@ -1099,6 +1270,7 @@
                             <Border
                                 x:Name="NavThumb"
                                 Width="0"
+                                IsVisible="False"
                                 HorizontalAlignment="Left"
                                 Background="{StaticResource ActionBrush}"
                                 BoxShadow="0 8 24 0 #669F8CFF"
@@ -2649,7 +2821,8 @@
                                             <Grid
                                                 x:Name="SettingsAdBlockRow"
                                                 Margin="0,18,0,0"
-                                                ColumnDefinitions="*,Auto">
+                                                ColumnDefinitions="*,Auto"
+                                                RowDefinitions="Auto,Auto">
                                                 <StackPanel Margin="0,0,16,0">
                                                     <TextBlock
                                                         FontSize="14.5"
@@ -2664,6 +2837,15 @@
                                                     x:Name="SettingsAdBlock"
                                                     Grid.Column="1"
                                                     Theme="{StaticResource Switch}" />
+                                                <Border
+                                                    x:Name="SettingsAdBlockPaused"
+                                                    Grid.Row="1"
+                                                    Grid.ColumnSpan="2"
+                                                    Margin="0,10,0,0"
+                                                    Classes="warnBox"
+                                                    IsVisible="False">
+                                                    <TextBlock Classes="warnText" Text="{s:T settings.adBlockPaused}" />
+                                                </Border>
                                             </Grid>
                                             <Grid
                                                 x:Name="SettingsPrivacyRow"
